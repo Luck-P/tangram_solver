@@ -159,7 +159,7 @@ Sont ensuite réparties les 7 pièces sur les différents plans, avant de rétab
   #h(1em) La chiralité du _parallèlogramme_ requiert un $2^("nd")$ état inversant ses sommets. 
   Parallèlement, les symétries rotationnelles & indiscernabilité des _triangles_ permettent, en cassant les symétries, un affinement significatif des branches à explorer.
 ]
-#ubk[
+
 == 2.2 Représentation des Connaissances 
 #gl
 #h(1em) Une fois les contraintes définies se dresse le problème de la représentation de l'information, l'algorithme ne pouvant évaluer visuellement une figure.
