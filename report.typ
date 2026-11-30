@@ -67,7 +67,7 @@
 		inset: 2pt,
 		[
 			Luck Poyet \
-			Élie Fabre
+			Elie Fabre
 		],[
 			#align(right)[
 				
@@ -79,7 +79,8 @@
 		
 	)
 ]
-#v(1fr)
+#pagebreak()
+
 #scale(130%, reflow: true)[
 	#outline(
 		title: [Table des Matières],
