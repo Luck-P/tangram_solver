@@ -1,0 +1,30 @@
+name: Compile Typst Document
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.typ'
+      - '.github/workflows/compile-typst.yml'
+  workflow_dispatch: # Allows manual runs from the GitHub Actions tab
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Typst
+        uses: typst-community/setup-typst@v5
+        with:
+          typst-version: latest
+
+      - name: Compile Typst to PDF
+        run: typst compile report.typ AI_Report.pdf
+
+      - name: Upload compiled PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-document
+          path: AI_Report.pdf
