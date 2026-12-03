@@ -234,7 +234,7 @@ Cette dernière est caractérisée par sa maille unitaire. Cette dernière est o
   inset: 2pt,
   [
     #v(1em)
-    #h(1em) En reprenant l'unité d'aire _ua_ (cf @sec:aire), une maille unitaire divise le _petit triangle_ en 4 pour une aire de $0.25$ _ua_. Cette configuration permet de diviser chaque figure valide en $64$ triangles élémentaire.
+    #h(1em) En reprenant l'unité d'aire _ua_ (cf @sec:aire), une maille unitaire divise le _petit triangle_ en 4 pour une aire de $0.25$ _ua_. Cette configuration permet de diviser chaque figure valide en $64$ triangles élémentaire (16 _ua_ $times$ 4).
   ],[
     #figure(
       image("/assets/grid.png", width: 60%),
@@ -266,15 +266,42 @@ Cependant, le déplacement arbitraire d'arrête dans un motif aux éléments int
 == Stratégie d'Exploration
 #gl 
 
-#h(1em) Bien que la transposition vers grille permet une vérification géométrique instantanée, l'espace combinatoire reste bien trop vaste pour employer une exploration à l'aveugle. 
+#h(1em) Bien que la transposition vers grille permet une vérification géométrique instantanée (comparaison simple de masques de 64 bits), l'espace combinatoire reste bien trop vaste pour employer une exploration à l'aveugle. 
 C'est pourquoi la résolution du problème est formalisée en tant que *Problème de Satisfaction de Contrainte*, résolu avec _backtracking_ et guidé par des _heuristiques d'élagage_ strictes.
 
 === Formalisation PSC 
 #h(1em) Premièrement, le PSC est exprimé formellement par le *triplet $(X,D,C)$*.
 
-- *Variable $X$*: 
+- *Variables $X$*: Les 7 tuiles à positionner $X = \{T_(L 1), T_(L 2), T_M, S, P, T_(S 1), T_(S 2)\}$
+ #grid(
+   columns: (1fr,1fr),
+   inset: 3pt,
+   [
+     #align(center)[
+        #table(
+          columns: 2,
+          inset: 5pt,
+          stroke: 0.2pt,
+          [*Pièce*],[*Sigle*],
+          [Triangle Large 1],[$T_(L 1)$],
+          [Triangle Large 2],[$T_(L 2)$],
+          [Triangle Moyen],[$T_M$],
+        )
+      ]
+   ],[
+      #table(
+        columns: 2,
+        inset: 5pt,
+        stroke: 0.2pt,
+          [Carré], [$S$],
+        [Parallélogramme],[$P$],
+        [Triange Petit 1],[$T_(S 1)$],
+        [Triangle Petit 2], [$T_(S 2)$]
+      )
+   ]
+ )
 
-- *Domaine $D$*:
+- *Domaine $D$*: pour chaque pièce, 
 
 - *Contraintes $C$*:
 
