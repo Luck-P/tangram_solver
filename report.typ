@@ -233,7 +233,7 @@ Cette dernière est caractérisée par sa maille unitaire. Cette dernière est o
   inset: 2pt,
   [
     #v(1em)
-    #h(1em) En reprenant l'unité d'aire _ua_ (cf. @sec:aire), une maille unitaire divise le _petit triangle_ en 4 pour une aire de $0.25$ _ua_. Cette configuration permet de diviser chaque figure valide en $64$ triangles élémentaires (16 _ua_ $times$ 4).
+    #h(1em) En reprenant l'unité d'aire _ua_ (cf. #qbg[@sec:aire]), une maille unitaire divise le _petit triangle_ en 4 pour une aire de $0.25$ _ua_. Cette configuration permet de diviser chaque figure valide en $64$ triangles élémentaires (16 _ua_ $times$ 4).
   ],[
     #figure(
       image("/assets/grid.png", width: 60%),
@@ -300,13 +300,13 @@ C'est pourquoi la résolution du problème est formalisée en tant que *Problèm
    ]
  )
 
-- *Domaine $D$*: Pour chacune des 7 pièces, une position au sein de la silhouette est définie par un masque de 64 bits (@sec:dom). 
+- *Domaine $D$*: Pour chacune des 7 pièces, une position au sein de la silhouette est définie par un masque de 64 bits (cf #qbg[@sec:dom]). 
  Ainsi, le domaine de ces dernières correspond à l'ensemble des masques de bits valides (positions & rotations sur la grille) inclus dans la figure cible (pas de débordement). Ces domaines sont calculés une unique fois avant le démarrage même de la recherche.
 
 - *Contraintes $C$*: Soient $X$ l'ensemble des pièces, $P_i$ l'ensemble des mailles couvertes par une pièce $i$ et $T$ la silhouette cible quadrillée.
   + *Inclusion*: $forall i in X, P_i subset.eq T$ $->$ Les coordonnées d'une pièce ne peuvent déborder de la silhouette cible. Cette contrainte est garantie par construction au sein des domaines.
   + *Non-Chevauchement*: Soient $i$ & $j$ deux pièces, l'intersection de $P_i "et" P_j$ est nécessairement vide. 
-   C'est ici que le masque de bits prend tout son sens: l'exploration laborieuse de tous les sommets en présence est remplacée par un simple test conditionnel #qbg[```java mask(i) & mask(j) == 0```].
+   C'est ici que le masque de bits prend tout son sens: l'exploration laborieuse de tous les sommets en présence est remplacée par un simple test conditionnel #qbg[```cpp mask(i) & mask(j) == 0```].
   + *Couverture Exacte*: L'union des $P_i$ est égale à $T$. Les 7 pièces totalisant les 64 triangles élémentaires et le chevauchement étant impossible, cette contrainte est mécaniquement satisfaite à l'instant où toutes les variables sont assignées.
 
 === Construction et Encodage des Domaines <sec:dom>
@@ -360,8 +360,37 @@ L'*invariant d'aire* (@sec:aire) permet alors de dégager 3 nouveaux critères d
 + *Parité d'Aire:* Une fois les _petits triangles_ $T_(S x)$ placés, toutes les pièces restantes présentent des aires paires de 2 _ua_ ou 4 _ua_ (respectivement 8 & 16 _triangles élémentaires_).
  Vérifier $k mod 8 !=0$ détecte alors les branches caduques. 
 
+
+
+
 = Méthode Implémentée 
 #mgl 
+
+#h(1em) Une fois le modèle théorique défini, ce dernier doit être traduit en une architecture logicielle python. 
+Cette section décrit la définition de cette dernière, en détaillant étape par étape les différentes structures de données permettant la transition entre géométrie vectorielle et logique binaire, suivies du déroulement théorique de l'algorithme PSC.
+
+== Architecture du Pipeline 
+#gl 
+
+#h(1em) Analyse géométrique et exploration combinatoire sont découplés à travers *4 modules sequentiels*:
+
++ *Ingestion & Normalisation:*
+  Premièrement, le contour vectoriel #qbg[.svg] soumi est lu, centré et normalisé pour ramener la surface à 16 _ua_.
+
++ *Filtrage & Discrétisation:*
+
++ *Génération des Domaines:*
+
++ *Résolution PSC & Output:* 
+
+== Structure de Données & Variables d'État
+#gl
+
+== Résolution PSC 
+#gl 
+
+
+
 
 = Cas d'Utilisation 
 #mgl 
