@@ -104,9 +104,9 @@
 = Introduction
 #mgl 
 
-#h(1em) L'objectif de ce projet est de concevoir un algorithme de résolution de tangram, un jeu de société d'origine Chinoise où le joueur doit agencer un set défini de tuiles de sorte à former le dessin proposé.
+#h(1em) L'objectif de ce projet est de concevoir un algorithme de résolution de tangram, un jeu de société d'origine chinoise où le joueur doit agencer un set défini de tuiles de sorte à former le dessin proposé.
 
-#h(1em) Dans cette optique, le programme doit permettre à l'utilisateur de soumettre un contour de forme cible avant de générer une formation de tuile valide, remplissant sans chevauchement ni dépassement le patron.
+#h(1em) Dans cette optique, le programme doit permettre à l'utilisateur de soumettre un contour de forme cible avant de générer une formation de tuiles valide, remplissant sans chevauchement ni dépassement le patron.
 
 = Formalisation & Analyse 
 #mgl
@@ -116,7 +116,7 @@ Conceptuellement, ce dernier développe progressivement une solution en position
 == Analyse Géométrique 
 #gl
 #h(1em) Il est d'abord nécessaire de définir lesdites contraintes grâce auxquelles le programme pourra progresser dans la résolution du problème. 
-Au premier abord, l'agencement des $7$ pièces dans le plan $(x, y, theta)$, où $theta$ représente l'orientation de la tuile, semble présenter une infinité de possibilité. 
+Au premier abord, l'agencement des $7$ pièces dans le plan $(x, y, theta)$, où $theta$ représente l'orientation de la tuile, semble présenter une infinité de possibilités. 
 Cependant, une analyse géométrique du jeu de Tangram ainsi que des choix architecturaux précoces dégagent plusieurs invariants forts permettant de discrétiser le problème.
 
 === Quantification de l'aire <sec:aire> 
@@ -134,7 +134,7 @@ Cependant, une analyse géométrique du jeu de Tangram ainsi que des choix archi
       [Grand Triangle], [4], [2],
       [Moyen Triangle], [2], [1],
       [Carré], [2], [1],
-      [Parallèlogramme],[2], [1],
+      [Parallélogramme],[2], [1],
       [Petit Triangle], [1], [2],
       [*Figure Entière*], [*16*], [---]
     )
@@ -142,32 +142,31 @@ Cependant, une analyse géométrique du jeu de Tangram ainsi que des choix archi
   ],[
     #wallquote[
      Cette quantification des aires fournit un premier filtre de validité instantané.\
-      Qui plus est, au cours de l'exploration seront immédiatement écartées les branches présentant une aire résiduelle inférieure à celle des pièces restantes, tandis que le tri des tuiles par aires décroissantes guidera l'ordre de placement.
+      Qui plus est, au cours de l'exploration seront immédiatement écartées les branches présentant une aire résiduelle inférieure à celle des pièces restantes, tandis que le tri des tuiles par aire décroissante guidera l'ordre de placement.
     ]
   ]
 )
 
 === Limitations Angulaires 
-#h(1em) Les angles internes des pièces du Tangram sont limités aux valeurs $45°$, $90°$ et $135°$. Il en va de même pour la majorité des silhouettes, alors cantonnées à *8 orientations discrètes multiples de 45°*. Cependant, certaines d'entre elles présentent des orientations arbitraires, créant des cas particuliers que le programme doit addresser. 
-(_e.g. la tête du fameux Tangram du coureur_) 
+#h(1em) Les angles internes des pièces du Tangram sont limités aux valeurs $45°$, $90°$ et $135°$. Il en va de même pour la majorité des silhouettes, alors cantonnées à *8 orientations discrètes multiples de 45°*. 
+Cependant, certaines d'entre elles présentent des orientations arbitraires, créant des cas particuliers (_e.g. la tête du fameux Tangram du coureur_).
 
-#h(1em)De par la nature des pièces, de telles configurations impliquent un unique point de contact entre 2 sections angulairement hétérogènes. 
-Ainsi, en découpant la figure soumise par ces éventuels points de contact, l'algorithme peut alors détecter l'angle dominant d'un sous-élement et normaliser ce dernier dans le plan usuel 0° | 45° | 90°. 
-Sont ensuite réparties les 7 pièces sur les différents plans, avant de rétablir les orientations initiales lors de l'affichage.
+#h(1em) Ces configurations angulairement hétérogènes ne font toutefois pas l'objet d'un traitement dédié et sont explicitement laissées hors du *Domaine de Compétence* retenu. 
+Dès lors, le programme s'en tient à une approche stricte d'acceptation ou de rejet, n'admettant que les silhouettes alignées sur les orientations discrètes prises en charge et écartant d'emblée toute figure dérogeant à cette contrainte.
 
 #wallquote[
-   Une fois les sous-éléments définis, l'espace angulaire continu infini est ramené auxdites 8 orientations discrètes, réduisant drastiquement le nombre de branches à parcourir ainsi que permettant l'élagage immédiat de toute figure présentant un angle différent.
+   L'espace angulaire continu infini est ainsi ramené auxdites 8 orientations discrètes, réduisant drastiquement le nombre de branches à parcourir et permettant l'élagage immédiat de toute figure présentant un angle différent.
 ]
 
 === Spécificités Symétriques & Algorithmiques 
 #h(1em) Certaines pièces présentent des caractéristiques géométriques distinctes, nécessitant des considérations supplémentaires ou au contraire permettant des optimisations de l'algorithme.
 
-+ le _parallèlogramme_ est une forme chirale ne disposant d'aucun axe de symétrie. Son retournement axial engendre une *forme distincte* qu'aucune rotation plane ne peut atteindre. 
++ Le _parallélogramme_ est une forme chirale ne disposant d'aucun axe de symétrie. Son retournement axial engendre une *forme distincte* qu'aucune rotation plane ne peut atteindre. 
 + Le _carré_ demeure uniforme par pas de 90°, limitant ses orientations possibles à *2 plutôt que 8*.
 + Le set de tuiles contient plusieurs *doublons* strictement identiques: les petits & grands _triangles_.
 #wallquote[
-   La chiralité du _parallèlogramme_ requiert un $2^("nd")$ état inversant ses sommets. 
-  Parallèlement, les symétries rotationnelles & indiscernabilité des _triangles_ permettent, en cassant les symétries, un affinement significatif des branches à explorer.
+   La chiralité du _parallélogramme_ requiert un $2^("nd")$ état inversant ses sommets. 
+  Parallèlement, les symétries rotationnelles & l'indiscernabilité des _triangles_ permettent, en cassant les symétries, un affinement significatif des branches à explorer.
 ]
 
 == Représentation des Connaissances 
@@ -177,14 +176,14 @@ Afin de combiner efficacité algorithmique et facilité de représentation, une 
 
 === Représentation Vectorielle 
 #h(1em) Les silhouettes soumises par l'utilisateur ainsi que le rendu final de la solution sont encodés vectoriellement sous forme de listes ordonnées de sommets.
-Ce format permet un affichage précis indépendant de la résolution ou agrandissement. 
-Cependant, la manipulation de tels polygones aux dimensions non-entières lors de la recherche de solution s'avèrerait à la fois mathématiquement coûteuse et sujet à des erreurs d'arrondissement des nombres #qbg[float].
+Ce format permet un affichage précis indépendant de la résolution ou de l'agrandissement. 
+Cependant, la manipulation de tels polygones aux dimensions non entières lors de la recherche de solution s'avérerait à la fois mathématiquement coûteuse et sujette à des erreurs d'arrondi des nombres #qbg[float].
 
 === Discrétisation par Grille Triangulaire 
 
 #h(1em) Ainsi, un maillage discret est conceptualisé pour le moteur de recherche PSC. 
 Immédiatement un *verrou structurel fondamental* se profile. 
-En effet, en reprenant comme référence le _petit triangle_, apparait une séparation nette entre longueurs *entières* & longueurs *irrationnelles* (#qbg[Figure 1]).
+En effet, en reprenant comme référence le _petit triangle_, apparaît une séparation nette entre longueurs *entières* & longueurs *irrationnelles* (#qbg[Figure 1]).
 
 #grid(
   columns: (1fr, 1.5fr),
@@ -210,7 +209,7 @@ En effet, en reprenant comme référence le _petit triangle_, apparait une sépa
     )
   ],[
     #v(1em)
-    #h(1em) Dès lors sur une grille régulière, les unes s'alignent sur les axes verticaux / horizontaux et les autres sur les diagonales à 45°.
+    #h(1em) Dès lors, sur une grille régulière, les unes s'alignent sur les axes verticaux / horizontaux et les autres sur les diagonales à 45°.
     Imposer une rotation de 45° à une tuile revient à projeter une grandeur irrationnelle sur un axe entier et inversement, empêchant toute discrétisation.
   ]
 )
@@ -219,11 +218,11 @@ En effet, en reprenant comme référence le _petit triangle_, apparait une sépa
   En conclusion, *aucune grille discrète régulière* n'est en capacité de représenter des pièces orientées à 0° & 45° simultanément. 
 ]
 
-#h(1em) Pour palier à cette contrainte, nous réduisons explicitement notre *Domaine de Compétence* aux rotations de pièce à 90°, ce dernier conservant l'alignement des axes orthogonaux & diagonaux. 
+#h(1em) Pour pallier cette contrainte, nous réduisons explicitement notre *Domaine de Compétence* aux rotations de pièces à 90°, ce dernier conservant l'alignement des axes orthogonaux & diagonaux. 
 
 #scale(90%, reflow:true)[_
   #h(1em) Cette décision fut motivée par la consultation de plusieurs implémentations ludiques du Tangram usant du même compromis.
-  La priorité est ainsi donné à la rapidité d'exécution & l'efficience algorithmique au prix d'une couverture plus limitée.
+  La priorité est ainsi donnée à la rapidité d'exécution & à l'efficience algorithmique au prix d'une couverture plus limitée.
 _]
 
 #h(1em) Finalement, toute contrainte considérée, l'algorithme encode la solution au sein d'une *grille triangulaire discrète*. 
@@ -234,7 +233,7 @@ Cette dernière est caractérisée par sa maille unitaire. Cette dernière est o
   inset: 2pt,
   [
     #v(1em)
-    #h(1em) En reprenant l'unité d'aire _ua_ (cf @sec:aire), une maille unitaire divise le _petit triangle_ en 4 pour une aire de $0.25$ _ua_. Cette configuration permet de diviser chaque figure valide en $64$ triangles élémentaire (16 _ua_ $times$ 4).
+    #h(1em) En reprenant l'unité d'aire _ua_ (cf. @sec:aire), une maille unitaire divise le _petit triangle_ en 4 pour une aire de $0.25$ _ua_. Cette configuration permet de diviser chaque figure valide en $64$ triangles élémentaires (16 _ua_ $times$ 4).
   ],[
     #figure(
       image("/assets/grid.png", width: 60%),
@@ -246,17 +245,17 @@ Cette dernière est caractérisée par sa maille unitaire. Cette dernière est o
 
 #wallquote[
    Ce maillage discret permet l'encodage de toute figure sous forme de *matrice binaire*. 
-  Les tests coûteux de géométrie vectorielle (chevauchement, collision, translation) sont ainsi réduits à de simples opérations logiques, de temps constant $O(1)$, permettant une démultiplication des solutions testées par seconde. 
+  Les tests coûteux de géométrie vectorielle (chevauchement, collision, translation) sont ainsi réduits à de simples opérations logiques, en temps constant $O(1)$, permettant une démultiplication des solutions testées par seconde. 
 ]
 
 === Filtrage d'Entrée 
 
-#h(1em) Le programme prend en entrée un contour vectoriel #qbg[.svg] qu'il convertit vers la grille discrète précedemment définie. 
-Pour ce faire, la silhouette est normalisée à l'aire cible de 16 _ua_ et ses sommets projetés sur le maillage avec une faible tolérance numérique, dans l'optique d'absorber les éventuels arrondis & imprécisions.
+#h(1em) Le programme prend en entrée un contour vectoriel #qbg[.svg] qu'il convertit vers la grille discrète précédemment définie. 
+Pour ce faire, la silhouette est normalisée à l'aire cible de 16 _ua_ et ses sommets sont projetés sur le maillage avec une faible tolérance numérique, dans l'optique d'absorber les éventuels arrondis & imprécisions.
 
 #h(1em) Cette approche introduit le $2^"nd"$ compromis de notre *Domaine de Compétence*. 
-Lors de la projection, la question d'un recalage souple replaçant toute arrête hors-grille vers la maille la plus proche fut considérée.
-Cependant, le déplacement arbitraire d'arrête dans un motif aux éléments internes de sommets inconnus est structurellement problématique, brisant l'invariant d'aire de 16 _ua_ et rendant potentiellement insolvable la figure soumise.\
+Lors de la projection, la question d'un recalage souple replaçant toute arête hors-grille vers la maille la plus proche fut considérée.
+Cependant, le déplacement arbitraire d'arêtes dans un motif aux éléments internes de sommets inconnus est structurellement problématique, brisant l'invariant d'aire de 16 _ua_ et rendant potentiellement insolvable la figure soumise.\
 #h(1em) Dès lors, toute silhouette présentant un décalage géométrique avec la grille est *explicitement rejetée*.
 
 #wallquote[
@@ -266,8 +265,8 @@ Cependant, le déplacement arbitraire d'arrête dans un motif aux éléments int
 == Stratégie d'Exploration
 #gl 
 
-#h(1em) Bien que la transposition vers grille permet une vérification géométrique instantanée (comparaison simple de masques de 64 bits), l'espace combinatoire reste bien trop vaste pour employer une exploration à l'aveugle. 
-C'est pourquoi la résolution du problème est formalisée en tant que *Problème de Satisfaction de Contrainte*, résolu avec _backtracking_ et guidé par des _heuristiques d'élagage_ strictes.
+#h(1em) Bien que la transposition vers la grille permette une vérification géométrique instantanée (comparaison simple de masques de 64 bits), l'espace combinatoire reste bien trop vaste pour employer une exploration à l'aveugle. 
+C'est pourquoi la résolution du problème est formalisée en tant que *Problème de Satisfaction de Contraintes*, résolu avec _backtracking_ et guidé par des _heuristiques d'élagage_ strictes.
 
 === Formalisation PSC 
 #h(1em) Premièrement, le PSC est exprimé formellement par le *triplet $(X,D,C)$*.
@@ -295,15 +294,71 @@ C'est pourquoi la résolution du problème est formalisée en tant que *Problèm
         stroke: 0.2pt,
           [Carré], [$S$],
         [Parallélogramme],[$P$],
-        [Triange Petit 1],[$T_(S 1)$],
+        [Triangle Petit 1],[$T_(S 1)$],
         [Triangle Petit 2], [$T_(S 2)$]
       )
    ]
  )
 
-- *Domaine $D$*: pour chaque pièce, 
+- *Domaine $D$*: Pour chacune des 7 pièces, une position au sein de la silhouette est définie par un masque de 64 bits (@sec:dom). 
+ Ainsi, le domaine de ces dernières correspond à l'ensemble des masques de bits valides (positions & rotations sur la grille) inclus dans la figure cible (pas de débordement). Ces domaines sont calculés une unique fois avant le démarrage même de la recherche.
 
-- *Contraintes $C$*:
+- *Contraintes $C$*: Soient $X$ l'ensemble des pièces, $P_i$ l'ensemble des mailles couvertes par une pièce $i$ et $T$ la silhouette cible quadrillée.
+  + *Inclusion*: $forall i in X, P_i subset.eq T$ $->$ Les coordonnées d'une pièce ne peuvent déborder de la silhouette cible. Cette contrainte est garantie par construction au sein des domaines.
+  + *Non-Chevauchement*: Soient $i$ & $j$ deux pièces, l'intersection de $P_i "et" P_j$ est nécessairement vide. 
+   C'est ici que le masque de bits prend tout son sens: l'exploration laborieuse de tous les sommets en présence est remplacée par un simple test conditionnel #qbg[```java mask(i) & mask(j) == 0```].
+  + *Couverture Exacte*: L'union des $P_i$ est égale à $T$. Les 7 pièces totalisant les 64 triangles élémentaires et le chevauchement étant impossible, cette contrainte est mécaniquement satisfaite à l'instant où toutes les variables sont assignées.
+
+=== Construction et Encodage des Domaines <sec:dom>
+#h(1em) Plutôt que de manipuler des coordonnées géométriques $(x, y, theta)$ à chaque nœud de l'arbre, l'ensemble des placements légaux est *précalculé* avant la recherche sous forme d'entiers de 64 bits. 
+Pour ce faire, chacun des 64 triangles élémentaires composant la silhouette valide $T$ reçoit un indice unique associé à un bit du masque. 
+Quelle que soit l'envergure spatiale de la figure, la cible entière se résume ainsi à un masque constant dont tous les bits sont à 1.
+
+#h(1em) Parallèlement, les 5 familles de tuiles sont modélisées par 17 *gabarits statiques* couvrant leurs orientations distinctes sur la grille : 4 par type de triangle, un seul pour le _carré_ du fait de son invariance à 90°, et 4 pour le _parallélogramme_ compte tenu de sa symétrie à 180° ainsi que de son retournement. 
+Chaque gabarit est ensuite balayé sur l'ensemble des intersections de la boîte englobante de $T$. 
+Dès lors que tous ses triangles élémentaires appartiennent à la silhouette, le placement correspondant est encodé en un *masque de 64 bits* puis ajouté au domaine initial de la pièce concernée.
+
+
+=== Forward Checking
+
+#h(1em) De manière à limiter l'exploration de branches caduques, un filtrage par anticipation est implémenté. 
+À chaque nouveau placement, les domaines des pièces restantes sont mis à jour en retirant toute option $P_i$ entrant en collision avec l'ébauche actuelle.
+Au cours du processus, si une pièce non placée voit son domaine totalement vidé, alors la branche est immédiatement élaguée.
+
+=== Sélection par Cellule d'Ancrage & Heuristique MRV
+#h(1em) Plutôt que de tester l'intégralité des placements libres d'une pièce sur le plateau, le programme adopte une exploration centrée sur les cellules restantes, suivant la philosophie de l'heuristique "*Minimum Remaining Values*". 
+#scale(90%, reflow: true)[
+  #h(1em) _De manière générale, l'heuristique MRV consiste à choisir en priorité la variable au domaine le plus réduit._
+]
+
+#h(1em) Ainsi, parmi les triangles élémentaires non couverts de $T$, l'algorithme sélectionne celui couvert par le *plus petit nombre* de placements candidats encore en lice. 
+Immédiatement, si aucun placement valide n'est capable de couvrir ladite cellule, un cul-de-sac est détecté et le programme effectue un backtracking.
+Si des options existent, seules ces dernières sont explorées à ce nœud, l'algorithme explorant les pièces séquentiellement de l'aire la *plus grande à la plus petite*, dans l'optique de combler au plus vite l'espace résiduel.
+
+#wallquote[
+  En ciblant systématiquement l'emplacement le plus contraint, le facteur de branchement est réduit à seulement quelques options par nœud tandis que les impasses sont détectées à une profondeur minimale.
+]
+
+=== Traitement des Symétries 
+
+#h(1em) Les grands et petits triangles étant géométriquement identiques, un algorithme peu rigoureux explorerait symétriquement les permutations ($T_(L 1), T_(L 2)$) & ($T_(L 2), T_(L 1) $) (respectivement pour $T_(S x)$). 
+Pour répondre à cette problématique, chaque placement précalculé reçoit un identifiant pendant qu'un ordre canonique strict est imposé.
+Dès lors, $T_(L 2)$ ne peut être placé avant $T_(L 1)$ et lors du placement de $T_(L 2)$, $"id"(T_(L 1)) < "id"(T_(L 2))$. _Respectivement pour $T_(S 1)$ & $T_(S 2)$_.
+
+#wallquote[
+  Immédiatement, casser les symétries permet une division de facteur 4 de l'espace de recherche redondant.
+]
+
+=== Élagage Topologique 
+#h(1em) Lors du placement d'une pièce, l'espace de recherche peut se fragmenter en plusieurs îlots d'aire $k$ (en reprenant le triangle élémentaire de 0.25 _ua_: $k = n_"triangles"$).
+L'*invariant d'aire* (@sec:aire) permet alors de dégager 3 nouveaux critères d'élagage:
+
++ *Divisibilité (modulo 4):* Chaque pièce du Tangram occupe une aire égale à un multiple entier de 1 _ua_, soit 4 _triangles élémentaires_. Dès lors, tout îlot restant avec $k mod 4 != 0$ est impossible à combler.
+
++ *Taille Minimale:* Pour les mêmes raisons, tout îlot présentant $k < 4$ condamne la branche actuelle.
+
++ *Parité d'Aire:* Une fois les _petits triangles_ $T_(S x)$ placés, toutes les pièces restantes présentent des aires paires de 2 _ua_ ou 4 _ua_ (respectivement 8 & 16 _triangles élémentaires_).
+ Vérifier $k mod 8 !=0$ détecte alors les branches caduques. 
 
 = Méthode Implémentée 
 #mgl 
