@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Script interactif pour remplacer une branche Git par une autre (Arch Linux / Linux)
+# Script interactif pour fusionner proprement une branche Git dans une autre (Arch Linux / Linux)
 
 # Si lancé par double-clic depuis un gestionnaire de fichiers (pas de terminal interactif),
 # relancer automatiquement dans un terminal installé sur Arch Linux.
@@ -63,6 +63,15 @@ is_yes() {
     [[ "$ans" =~ ^[[:space:]]*([oO]|[oO][uU][iI]|[yY]|[yY][eE][sS])[[:space:]]*$ ]]
 }
 
+return_to_orig_branch() {
+    local orig="$1"
+    local cur_target="$2"
+    if [ -n "$orig" ] && [ "$orig" != "$cur_target" ]; then
+        printf "${CYAN}>> git checkout %s${RESET}\n" "$orig"
+        git checkout "$orig"
+    fi
+}
+
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 cd "$SCRIPT_DIR" || pause_exit 1
 
@@ -82,7 +91,7 @@ cd "$REPO_ROOT" || pause_exit 1
 REPO_NAME="$(basename "$REPO_ROOT")"
 
 printf "${CYAN}==============================================================${RESET}\n"
-printf "${CYAN}  REMPLACEMENT DE BRANCHE GIT - %s (Linux)${RESET}\n" "$REPO_NAME"
+printf "${CYAN}  FUSION / COPIE PROPRE DE BRANCHE GIT - %s (Linux)${RESET}\n" "$REPO_NAME"
 printf "${CYAN}==============================================================${RESET}\n\n"
 
 # 1. Fetch depuis origin
@@ -115,9 +124,18 @@ fi
 TRACKED_DIRTY="$(git -c core.quotepath=false status --porcelain --untracked-files=no 2>/dev/null || true)"
 ALL_DIRTY="$(git -c core.quotepath=false status --porcelain 2>/dev/null || true)"
 
+if [ -n "$TRACKED_DIRTY" ]; then
+    echo ""
+    printf "${RED}ERREUR : Tu as des modifications locales non commitées :${RESET}\n"
+    git -c core.quotepath=false status --short
+    echo ""
+    printf "${YELLOW}Pour faire un merge propre sans risque, fais d'abord un commit (git add / git commit) ou un git stash, puis relance ce script.${RESET}\n"
+    pause_exit 1
+fi
+
 if [ -n "$ALL_DIRTY" ]; then
     echo ""
-    printf "${YELLOW}ATTENTION : Tu as des modifications locales non commitées :${RESET}\n"
+    printf "${YELLOW}Note : Tu as des fichiers non suivis (untracked) dans le dossier :${RESET}\n"
     git -c core.quotepath=false status --short
 fi
 
@@ -147,7 +165,7 @@ done < <(git for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null)
 
 if [ "${#BRANCHES[@]}" -lt 2 ]; then
     echo ""
-    printf "${RED}ERREUR : Il faut au moins 2 branches dans le dépôt pour effectuer un remplacement.${RESET}\n"
+    printf "${RED}ERREUR : Il faut au moins 2 branches dans le dépôt pour effectuer une fusion.${RESET}\n"
     pause_exit 1
 fi
 
@@ -206,12 +224,12 @@ done
 
 echo ""
 printf "${GRAY}--------------------------------------------------------------${RESET}\n"
-printf "${GRAY}Exemple : pour repartir du main sur ta branche 'luck',${RESET}\n"
-printf "${GRAY}  -> Branche à REMPLACER : luck${RESET}\n"
-printf "${GRAY}  -> Remplacée PAR       : main${RESET}\n"
-printf "${GRAY}Exemple : pour pousser ton travail de 'luck' sur 'main',${RESET}\n"
-printf "${GRAY}  -> Branche à REMPLACER : main${RESET}\n"
-printf "${GRAY}  -> Remplacée PAR       : luck${RESET}\n"
+printf "${GRAY}Exemple : pour récupérer le travail de 'main' sur ta branche 'luck',${RESET}\n"
+printf "${GRAY}  -> Branche CIBLE (mise à jour) : luck${RESET}\n"
+printf "${GRAY}  -> Branche SOURCE (à merger)   : main${RESET}\n"
+printf "${GRAY}Exemple : pour envoyer ton travail de 'luck' sur 'main',${RESET}\n"
+printf "${GRAY}  -> Branche CIBLE (mise à jour) : main${RESET}\n"
+printf "${GRAY}  -> Branche SOURCE (à merger)   : luck${RESET}\n"
 printf "${GRAY}--------------------------------------------------------------${RESET}\n\n"
 
 # Fonction de sélection de branche
@@ -226,7 +244,6 @@ resolve_branch_selection() {
             SELECTED_BRANCH=""
             return 1
         fi
-        # Trim leading/trailing spaces
         input="$(printf '%s' "$raw" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
         if [ -z "$input" ]; then
             printf "  ${YELLOW}Merci d'entrer un numéro ou un nom de branche.${RESET}\n"
@@ -279,14 +296,14 @@ resolve_branch_selection() {
     done
 }
 
-# 5. Demander la branche cible (à remplacer) et la branche source (qui remplace)
-if ! resolve_branch_selection "1. Quelle branche veux-tu PRENDRE pour la REMPLACER (branche qui sera écrasée) ? [numéro/nom ou 'q']"; then
+# 5. Demander la branche cible (à mettre à jour) et la branche source (à fusionner dedans)
+if ! resolve_branch_selection "1. Quelle branche veux-tu METTRE A JOUR (branche CIBLE qui reçoit le merge) ? [numéro/nom ou 'q']"; then
     printf "${YELLOW}Opération annulée.${RESET}\n"
     pause_exit 0
 fi
 TARGET_BRANCH="$SELECTED_BRANCH"
 
-if ! resolve_branch_selection "2. Par quelle branche veux-tu remplacer '$TARGET_BRANCH' (branche SOURCE à copier) ? [numéro/nom ou 'q']" "$TARGET_BRANCH"; then
+if ! resolve_branch_selection "2. Depuis quelle branche veux-tu copier / fusionner dans '$TARGET_BRANCH' (branche SOURCE) ? [numéro/nom ou 'q']" "$TARGET_BRANCH"; then
     printf "${YELLOW}Opération annulée.${RESET}\n"
     pause_exit 0
 fi
@@ -320,7 +337,7 @@ if [ "$SRC_LOCAL" -eq 1 ] && [ "$SRC_REMOTE" -eq 1 ]; then
         printf "  [2] Distant (origin/%s) : %s\n" "$SOURCE_BRANCH" "$(get_commit_summary "refs/remotes/origin/$SOURCE_BRANCH")"
         pick=""
         while [ "$pick" != "1" ] && [ "$pick" != "2" ]; do
-            read -r -p "Quelle version de '$SOURCE_BRANCH' veux-tu copier ? (1 ou 2) : " pick
+            read -r -p "Quelle version de '$SOURCE_BRANCH' veux-tu fusionner ? (1 ou 2) : " pick
         done
         if [ "$pick" = "1" ]; then
             SOURCE_REF="refs/heads/$SOURCE_BRANCH"
@@ -341,119 +358,201 @@ else
     SOURCE_LABEL="origin/$SOURCE_BRANCH (distant)"
 fi
 
-# 7. Protection contre la perte de modifications non commitées
-IS_TARGET_CURRENT=0
-if [ "$TARGET_BRANCH" = "$CURRENT_BRANCH" ]; then
-    IS_TARGET_CURRENT=1
-fi
-
-if [ "$IS_TARGET_CURRENT" -eq 1 ] && [ -n "$TRACKED_DIRTY" ]; then
-    echo ""
-    printf "${RED}ERREUR : Tu as des modifications non commitées sur ta branche actuelle '%s'.${RESET}\n" "$CURRENT_BRANCH"
-    printf "${RED}Remplacer '%s' effacerait définitivement ces modifications.${RESET}\n" "$TARGET_BRANCH"
-    printf "${YELLOW}Fais d'abord un commit (git add / git commit) ou un git stash, puis relance ce script.${RESET}\n"
-    pause_exit 1
-fi
-
-# 8. Afficher le récapitulatif et demander confirmation
+# 7. Analyser l'état de la branche CIBLE (local vs origin)
 TARGET_IN_LOCAL=0
 TARGET_IN_REMOTE=0
 [ -n "${LOCAL_MAP[$TARGET_BRANCH]+x}" ] && TARGET_IN_LOCAL=1
 [ -n "${REMOTE_MAP[$TARGET_BRANCH]+x}" ] && TARGET_IN_REMOTE=1
 
+IS_TARGET_CURRENT=0
+[ "$TARGET_BRANCH" = "$CURRENT_BRANCH" ] && IS_TARGET_CURRENT=1
+
+TARGET_SYNC_MODE="none" # none | ff | merge
 TARGET_LOCAL_HASH=""
 TARGET_REMOTE_HASH=""
 [ "$TARGET_IN_LOCAL" -eq 1 ] && TARGET_LOCAL_HASH="$(git rev-parse "refs/heads/$TARGET_BRANCH" 2>/dev/null || true)"
 [ "$TARGET_IN_REMOTE" -eq 1 ] && TARGET_REMOTE_HASH="$(git rev-parse "refs/remotes/origin/$TARGET_BRANCH" 2>/dev/null || true)"
 
+if [ "$TARGET_IN_LOCAL" -eq 1 ] && [ "$TARGET_IN_REMOTE" -eq 1 ] && [ "$TARGET_LOCAL_HASH" != "$TARGET_REMOTE_HASH" ]; then
+    t_counts="$(git rev-list --left-right --count "refs/heads/$TARGET_BRANCH...refs/remotes/origin/$TARGET_BRANCH" 2>/dev/null || echo "0 0")"
+    read -r t_ahead t_behind <<< "$t_counts"
+    t_ahead="${t_ahead:-0}"
+    t_behind="${t_behind:-0}"
+
+    if [ "$t_ahead" -eq 0 ] && [ "$t_behind" -gt 0 ]; then
+        TARGET_SYNC_MODE="ff"
+    elif [ "$t_behind" -gt 0 ]; then
+        TARGET_SYNC_MODE="merge"
+    fi
+fi
+
+# 8. Afficher le récapitulatif et demander confirmation
 SOURCE_SUMMARY="$(get_commit_summary "$SOURCE_REF")"
 REFSPEC="refs/heads/${TARGET_BRANCH}:refs/heads/${TARGET_BRANCH}"
 
 echo ""
 printf "${YELLOW}==============================================================${RESET}\n"
-printf "${YELLOW}  RECAPITULATIF DE L'OPERATION${RESET}\n"
+printf "${YELLOW}  RECAPITULATIF DE LA FUSION (MERGE PROPRE)${RESET}\n"
 printf "${YELLOW}==============================================================${RESET}\n"
-printf "  Branche REMPLACEE (cible) : ${RED}%s${RESET}\n" "$TARGET_BRANCH"
+printf "  Branche CIBLE (mise à jour) : ${CYAN}%s${RESET}\n" "$TARGET_BRANCH"
 if [ "$TARGET_IN_LOCAL" -eq 1 ] && [ "$TARGET_IN_REMOTE" -eq 1 ] && [ "$TARGET_LOCAL_HASH" != "$TARGET_REMOTE_HASH" ]; then
-    printf "    ${GRAY}État actuel (local)     : %s${RESET}\n" "$(get_commit_summary "refs/heads/$TARGET_BRANCH")"
-    printf "    ${YELLOW}État actuel (origin)    : %s${RESET}\n\n" "$(get_commit_summary "refs/remotes/origin/$TARGET_BRANCH")"
+    printf "    ${GRAY}État actuel (local)       : %s${RESET}\n" "$(get_commit_summary "refs/heads/$TARGET_BRANCH")"
+    printf "    ${YELLOW}État actuel (origin)      : %s${RESET}\n\n" "$(get_commit_summary "refs/remotes/origin/$TARGET_BRANCH")"
 elif [ "$TARGET_IN_LOCAL" -eq 1 ]; then
-    printf "    ${GRAY}État actuel             : %s${RESET}\n\n" "$(get_commit_summary "refs/heads/$TARGET_BRANCH")"
+    printf "    ${GRAY}État actuel               : %s${RESET}\n\n" "$(get_commit_summary "refs/heads/$TARGET_BRANCH")"
 else
-    printf "    ${GRAY}État actuel (origin)    : %s${RESET}\n\n" "$(get_commit_summary "refs/remotes/origin/$TARGET_BRANCH")"
+    printf "    ${GRAY}État actuel (origin)      : %s${RESET}\n\n" "$(get_commit_summary "refs/remotes/origin/$TARGET_BRANCH")"
 fi
-printf "  Remplacée PAR (source)    : ${GREEN}%s${RESET}\n" "$SOURCE_LABEL"
-printf "    ${GRAY}Nouvel état             : %s${RESET}\n\n" "$SOURCE_SUMMARY"
+printf "  Branche SOURCE (à fusionner): ${GREEN}%s${RESET}\n" "$SOURCE_LABEL"
+printf "    ${GRAY}Dernier commit            : %s${RESET}\n\n" "$SOURCE_SUMMARY"
 printf "  ${WHITE}Commandes qui vont être exécutées :${RESET}\n"
-if [ "$IS_TARGET_CURRENT" -eq 1 ]; then
-    printf "    ${CYAN}1. git reset --hard %s${RESET}\n" "$SOURCE_REF"
-else
-    printf "    ${CYAN}1. git branch -f %s %s${RESET}\n" "$TARGET_BRANCH" "$SOURCE_REF"
+STEP_NUM=1
+if [ "$TARGET_IN_LOCAL" -eq 0 ]; then
+    printf "    ${CYAN}%d. git checkout -b %s refs/remotes/origin/%s${RESET}\n" "$STEP_NUM" "$TARGET_BRANCH" "$TARGET_BRANCH"
+    STEP_NUM=$((STEP_NUM + 1))
+elif [ "$IS_TARGET_CURRENT" -eq 0 ]; then
+    printf "    ${CYAN}%d. git checkout %s${RESET}\n" "$STEP_NUM" "$TARGET_BRANCH"
+    STEP_NUM=$((STEP_NUM + 1))
 fi
+if [ "$TARGET_SYNC_MODE" = "ff" ]; then
+    printf "    ${CYAN}%d. git merge --ff-only refs/remotes/origin/%s  (mise à jour depuis origin)${RESET}\n" "$STEP_NUM" "$TARGET_BRANCH"
+    STEP_NUM=$((STEP_NUM + 1))
+elif [ "$TARGET_SYNC_MODE" = "merge" ]; then
+    printf "    ${CYAN}%d. git merge refs/remotes/origin/%s --no-edit  (synchronisation avec origin)${RESET}\n" "$STEP_NUM" "$TARGET_BRANCH"
+    STEP_NUM=$((STEP_NUM + 1))
+fi
+printf "    ${CYAN}%d. git merge %s --no-edit${RESET}\n" "$STEP_NUM" "$SOURCE_REF"
+STEP_NUM=$((STEP_NUM + 1))
 if [ "$HAS_ORIGIN" -eq 1 ]; then
-    printf "    ${CYAN}2. git push -u --force-with-lease origin %s${RESET}\n" "$REFSPEC"
+    printf "    ${CYAN}%d. git push -u origin %s${RESET}\n" "$STEP_NUM" "$REFSPEC"
 fi
 printf "${YELLOW}==============================================================${RESET}\n"
 
-if [ -n "$ALL_DIRTY" ] && [ "$IS_TARGET_CURRENT" -eq 0 ]; then
-    printf "${YELLOW}RAPPEL : tes modifications non commitées ne seront PAS incluses dans cette copie.${RESET}\n"
-fi
-
-read -r -p "Confirmer le remplacement de '$TARGET_BRANCH' par '$SOURCE_BRANCH' ? (o/N) : " confirm
+read -r -p "Confirmer la fusion propre de '$SOURCE_BRANCH' dans '$TARGET_BRANCH' ? (o/N) : " confirm
 if ! is_yes "$confirm"; then
     printf "${YELLOW}Opération annulée. Aucune modification n'a été effectuée.${RESET}\n"
     pause_exit 0
 fi
 
-# 9. Exécution des commandes Git
+# 9. Exécution des commandes Git (merge propre, sans force push)
 echo ""
-if [ "$IS_TARGET_CURRENT" -eq 1 ]; then
-    printf "${CYAN}>> git reset --hard %s${RESET}\n" "$SOURCE_REF"
-    if ! git reset --hard "$SOURCE_REF"; then
-        printf "${RED}ERREUR lors du git reset --hard.${RESET}\n"
+if [ "$TARGET_IN_LOCAL" -eq 0 ]; then
+    printf "${CYAN}>> git checkout -b %s refs/remotes/origin/%s${RESET}\n" "$TARGET_BRANCH" "$TARGET_BRANCH"
+    if ! git checkout -b "$TARGET_BRANCH" "refs/remotes/origin/$TARGET_BRANCH"; then
+        printf "${RED}ERREUR lors de la création/bascule sur '%s'.${RESET}\n" "$TARGET_BRANCH"
         pause_exit 1
     fi
-else
-    printf "${CYAN}>> git branch -f %s %s${RESET}\n" "$TARGET_BRANCH" "$SOURCE_REF"
-    if ! git branch -f "$TARGET_BRANCH" "$SOURCE_REF"; then
-        printf "${RED}ERREUR lors de la mise à jour locale de la branche '%s'.${RESET}\n" "$TARGET_BRANCH"
+elif [ "$IS_TARGET_CURRENT" -eq 0 ]; then
+    printf "${CYAN}>> git checkout %s${RESET}\n" "$TARGET_BRANCH"
+    if ! git checkout "$TARGET_BRANCH"; then
+        printf "${RED}ERREUR lors de la bascule sur '%s'.${RESET}\n" "$TARGET_BRANCH"
+        pause_exit 1
+    fi
+fi
+
+if [ "$TARGET_SYNC_MODE" = "ff" ]; then
+    echo ""
+    printf "${CYAN}>> git merge --ff-only refs/remotes/origin/%s${RESET}\n" "$TARGET_BRANCH"
+    if ! git merge --ff-only "refs/remotes/origin/$TARGET_BRANCH"; then
+        printf "${RED}ERREUR lors de la mise à jour de '%s' depuis origin.${RESET}\n" "$TARGET_BRANCH"
+        return_to_orig_branch "$CURRENT_BRANCH" "$TARGET_BRANCH"
+        pause_exit 1
+    fi
+elif [ "$TARGET_SYNC_MODE" = "merge" ]; then
+    echo ""
+    printf "${CYAN}>> git merge refs/remotes/origin/%s --no-edit${RESET}\n" "$TARGET_BRANCH"
+    if ! git merge "refs/remotes/origin/$TARGET_BRANCH" --no-edit; then
+        echo ""
+        printf "${RED}CONFLIT détecté entre ton '%s' local et 'origin/%s' !${RESET}\n" "$TARGET_BRANCH" "$TARGET_BRANCH"
+        printf "${YELLOW}Annulation du merge par sécurité (git merge --abort)...${RESET}\n"
+        git merge --abort 2>/dev/null || true
+        return_to_orig_branch "$CURRENT_BRANCH" "$TARGET_BRANCH"
+        printf "${YELLOW}Résous d'abord la divergence entre '%s' et 'origin/%s', puis relance le script.${RESET}\n" "$TARGET_BRANCH" "$TARGET_BRANCH"
+        pause_exit 1
+    fi
+fi
+
+echo ""
+printf "${CYAN}>> git merge %s --no-edit${RESET}\n" "$SOURCE_REF"
+if ! git merge "$SOURCE_REF" --no-edit; then
+    echo ""
+    printf "${RED}==============================================================${RESET}\n"
+    printf "${RED}  CONFLIT DE MERGE DETECTE !${RESET}\n"
+    printf "${RED}==============================================================${RESET}\n"
+    printf "${YELLOW}Fichiers en conflit :${RESET}\n"
+    git -c core.quotepath=false diff --name-only --diff-filter=U
+    echo ""
+    printf "${WHITE}Que veux-tu faire ?${RESET}\n"
+    printf "  ${CYAN}[1] Annuler le merge proprement (git merge --abort) et ne rien modifier${RESET}\n"
+    printf "  ${YELLOW}[2] Résoudre automatiquement les conflits en gardant la version de '%s' (git merge -X theirs)${RESET}\n" "$SOURCE_BRANCH"
+    printf "  ${GRAY}[3] Laisser les conflits ouverts pour les résoudre à la main (dans VS Code, etc.)${RESET}\n"
+
+    conflict_choice=""
+    while [ "$conflict_choice" != "1" ] && [ "$conflict_choice" != "2" ] && [ "$conflict_choice" != "3" ]; do
+        read -r -p "Ton choix (1, 2 ou 3) [défaut: 1] : " conflict_choice
+        conflict_choice="${conflict_choice:-1}"
+    done
+
+    if [ "$conflict_choice" = "1" ]; then
+        printf "${CYAN}>> git merge --abort${RESET}\n"
+        git merge --abort
+        return_to_orig_branch "$CURRENT_BRANCH" "$TARGET_BRANCH"
+        printf "${YELLOW}Merge annulé proprement. Aucune modification appliquée.${RESET}\n"
+        pause_exit 0
+    elif [ "$conflict_choice" = "2" ]; then
+        printf "${CYAN}>> git merge --abort${RESET}\n"
+        git merge --abort
+        printf "${CYAN}>> git merge -X theirs %s --no-edit${RESET}\n" "$SOURCE_REF"
+        if ! git merge -X theirs "$SOURCE_REF" --no-edit; then
+            echo ""
+            printf "${RED}ERREUR : Même avec '-X theirs', certains conflits (ex. fichier supprimé vs modifié) nécessitent une résolution manuelle.${RESET}\n"
+            printf "${YELLOW}Annulation propre (git merge --abort)...${RESET}\n"
+            git merge --abort 2>/dev/null || true
+            return_to_orig_branch "$CURRENT_BRANCH" "$TARGET_BRANCH"
+            pause_exit 1
+        fi
+    else
+        echo ""
+        printf "${YELLOW}Tu es actuellement sur la branche '%s' avec les conflits prêts à être résolus.${RESET}\n" "$TARGET_BRANCH"
+        printf "${WHITE}Une fois les fichiers corrigés, exécute :${RESET}\n"
+        printf "  ${CYAN}git add .${RESET}\n"
+        printf "  ${CYAN}git commit${RESET}\n"
+        if [ "$HAS_ORIGIN" -eq 1 ]; then
+            printf "  ${CYAN}git push origin %s${RESET}\n" "$TARGET_BRANCH"
+        fi
         pause_exit 1
     fi
 fi
 
 if [ "$HAS_ORIGIN" -eq 1 ]; then
     echo ""
-    printf "${CYAN}>> git push -u --force-with-lease origin %s${RESET}\n" "$REFSPEC"
-    if ! git push -u --force-with-lease origin "$REFSPEC"; then
+    printf "${CYAN}>> git push -u origin %s${RESET}\n" "$REFSPEC"
+    if ! git push -u origin "$REFSPEC"; then
         echo ""
-        printf "${YELLOW}Le push sécurisé (--force-with-lease) a été refusé par GitHub.${RESET}\n"
-        read -r -p "Veux-tu forcer le push sur GitHub avec --force ? (o/N) : " force_confirm
-        if is_yes "$force_confirm"; then
-            printf "${CYAN}>> git push -u --force origin %s${RESET}\n" "$REFSPEC"
-            if ! git push -u --force origin "$REFSPEC"; then
-                printf "${RED}ERREUR lors du git push --force.${RESET}\n"
-                pause_exit 1
-            fi
-        else
-            printf "${YELLOW}Push annulé. Attention : la branche locale '%s' a été mise à jour mais pas GitHub.${RESET}\n" "$TARGET_BRANCH"
-            pause_exit 1
-        fi
+        printf "${RED}ERREUR lors du push sur GitHub (origin).${RESET}\n"
+        printf "${YELLOW}Quelqu'un a peut-être poussé sur '%s' entre-temps. Relance ce script pour re-synchroniser proprement.${RESET}\n" "$TARGET_BRANCH"
+        pause_exit 1
     fi
 fi
 
 echo ""
 printf "${GREEN}==============================================================${RESET}\n"
-printf "${GREEN}  SUCCES : '%s' est maintenant identique à '%s' !${RESET}\n" "$TARGET_BRANCH" "$SOURCE_BRANCH"
-printf "${GREEN}  Nouveau commit : %s${RESET}\n" "$(get_commit_summary "refs/heads/$TARGET_BRANCH")"
+printf "${GREEN}  SUCCES : '%s' a été fusionnée proprement dans '%s' !${RESET}\n" "$SOURCE_BRANCH" "$TARGET_BRANCH"
+printf "${GREEN}  Dernier commit sur '%s' : %s${RESET}\n" "$TARGET_BRANCH" "$(get_commit_summary "refs/heads/$TARGET_BRANCH")"
 printf "${GREEN}==============================================================${RESET}\n"
 
 if [ "$IS_TARGET_CURRENT" -eq 0 ] && [ -n "$CURRENT_BRANCH" ]; then
     echo ""
-    printf "${CYAN}Tu es toujours sur ta branche actuelle : %s${RESET}\n" "$CURRENT_BRANCH"
-    read -r -p "Veux-tu basculer sur '$TARGET_BRANCH' maintenant ? (o/N) : " switch_branch
-    if is_yes "$switch_branch"; then
-        printf "${CYAN}>> git checkout %s${RESET}\n" "$TARGET_BRANCH"
-        git checkout "$TARGET_BRANCH"
+    if [ "$TARGET_BRANCH" = "main" ]; then
+        printf "${CYAN}Retour automatique sur ta branche de travail '%s' (pour éviter de coder sur 'main')...${RESET}\n" "$CURRENT_BRANCH"
+        git checkout "$CURRENT_BRANCH"
+    else
+        printf "${CYAN}Tu es actuellement sur la branche : %s${RESET}\n" "$TARGET_BRANCH"
+        read -r -p "Veux-tu retourner sur ta branche précédente '$CURRENT_BRANCH' ? (o/N) : " go_back
+        if is_yes "$go_back"; then
+            printf "${CYAN}>> git checkout %s${RESET}\n" "$CURRENT_BRANCH"
+            git checkout "$CURRENT_BRANCH"
+        fi
     fi
 fi
 

@@ -31,6 +31,14 @@ function Get-CommitSummary {
     return "(inconnu)"
 }
 
+function Return-ToOrigBranch {
+    param([string]$OrigBranch, [string]$CurrentTarget)
+    if ($OrigBranch -and ($OrigBranch -cne $CurrentTarget)) {
+        Write-Host ">> git checkout $OrigBranch" -ForegroundColor Cyan
+        git checkout $OrigBranch
+    }
+}
+
 function Resolve-BranchSelection {
     param(
         [string]$Prompt,
@@ -44,7 +52,7 @@ function Resolve-BranchSelection {
             return $null
         }
         $inputVal = $raw.Trim()
-        if ($inputVal -eq "" ) {
+        if ($inputVal -eq "") {
             Write-Host "  Merci d'entrer un numéro ou un nom de branche." -ForegroundColor Yellow
             continue
         }
@@ -62,14 +70,14 @@ function Resolve-BranchSelection {
                 continue
             }
         } else {
-            # Exact match first
+            # Correspondance exacte d'abord
             foreach ($b in $Branches) {
                 if ([string]::Equals($b, $inputVal, [System.StringComparison]::Ordinal)) {
                     $chosen = $b
                     break
                 }
             }
-            # Case-insensitive fallback if exact match not found
+            # Sinon correspondance insensible à la casse
             if (-not $chosen) {
                 foreach ($b in $Branches) {
                     if ([string]::Equals($b, $inputVal, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -114,7 +122,7 @@ try {
     $repoName = Split-Path -Leaf $repoRoot
 
     Write-Host "==============================================================" -ForegroundColor Cyan
-    Write-Host "  REMPLACEMENT DE BRANCHE GIT - $repoName (Windows)" -ForegroundColor Cyan
+    Write-Host "  FUSION / COPIE PROPRE DE BRANCHE GIT - $repoName (Windows)" -ForegroundColor Cyan
     Write-Host "==============================================================" -ForegroundColor Cyan
     Write-Host ""
 
@@ -152,9 +160,18 @@ try {
     $trackedDirty = @(git -c core.quotepath=false status --porcelain --untracked-files=no 2>$null | Where-Object { $_ -ne "" })
     $allDirty     = @(git -c core.quotepath=false status --porcelain 2>$null | Where-Object { $_ -ne "" })
 
+    if ($trackedDirty.Count -gt 0) {
+        Write-Host ""
+        Write-Host "ERREUR : Tu as des modifications locales non commitées :" -ForegroundColor Red
+        git -c core.quotepath=false status --short
+        Write-Host ""
+        Write-Host "Pour faire un merge propre sans risque, fais d'abord un commit (git add / git commit) ou un git stash, puis relance ce script." -ForegroundColor Yellow
+        Pause-Exit 1
+    }
+
     if ($allDirty.Count -gt 0) {
         Write-Host ""
-        Write-Host "ATTENTION : Tu as des modifications locales non commitées :" -ForegroundColor Yellow
+        Write-Host "Note : Tu as des fichiers non suivis (untracked) dans le dossier :" -ForegroundColor Yellow
         git -c core.quotepath=false status --short
     }
 
@@ -187,7 +204,7 @@ try {
 
     if ($branches.Count -lt 2) {
         Write-Host ""
-        Write-Host "ERREUR : Il faut au moins 2 branches dans le dépôt pour effectuer un remplacement." -ForegroundColor Red
+        Write-Host "ERREUR : Il faut au moins 2 branches dans le dépôt pour effectuer une fusion." -ForegroundColor Red
         Pause-Exit 1
     }
 
@@ -246,18 +263,18 @@ try {
 
     Write-Host ""
     Write-Host "--------------------------------------------------------------" -ForegroundColor DarkGray
-    Write-Host "Exemple : pour repartir du main sur ta branche 'elie'," -ForegroundColor DarkGray
-    Write-Host "  -> Branche à REMPLACER : elie" -ForegroundColor DarkGray
-    Write-Host "  -> Remplacée PAR       : main" -ForegroundColor DarkGray
-    Write-Host "Exemple : pour pousser ton travail de 'elie' sur 'main'," -ForegroundColor DarkGray
-    Write-Host "  -> Branche à REMPLACER : main" -ForegroundColor DarkGray
-    Write-Host "  -> Remplacée PAR       : elie" -ForegroundColor DarkGray
+    Write-Host "Exemple : pour récupérer le travail de 'main' sur ta branche 'elie'," -ForegroundColor DarkGray
+    Write-Host "  -> Branche CIBLE (mise à jour) : elie" -ForegroundColor DarkGray
+    Write-Host "  -> Branche SOURCE (à merger)   : main" -ForegroundColor DarkGray
+    Write-Host "Exemple : pour envoyer ton travail de 'elie' sur 'main'," -ForegroundColor DarkGray
+    Write-Host "  -> Branche CIBLE (mise à jour) : main" -ForegroundColor DarkGray
+    Write-Host "  -> Branche SOURCE (à merger)   : elie" -ForegroundColor DarkGray
     Write-Host "--------------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host ""
 
-    # 5. Demander la branche cible (à remplacer) et la branche source (qui remplace)
+    # 5. Demander la branche cible (à mettre à jour) et la branche source (à fusionner dedans)
     $targetBranch = Resolve-BranchSelection `
-        -Prompt "1. Quelle branche veux-tu PRENDRE pour la REMPLACER (branche qui sera écrasée) ? [numéro/nom ou 'q']" `
+        -Prompt "1. Quelle branche veux-tu METTRE A JOUR (branche CIBLE qui reçoit le merge) ? [numéro/nom ou 'q']" `
         -Branches $branches
     if (-not $targetBranch) {
         Write-Host "Opération annulée." -ForegroundColor Yellow
@@ -265,7 +282,7 @@ try {
     }
 
     $sourceBranch = Resolve-BranchSelection `
-        -Prompt "2. Par quelle branche veux-tu remplacer '$targetBranch' (branche SOURCE à copier) ? [numéro/nom ou 'q']" `
+        -Prompt "2. Depuis quelle branche veux-tu copier / fusionner dans '$targetBranch' (branche SOURCE) ? [numéro/nom ou 'q']" `
         -Branches $branches `
         -ForbiddenBranch $targetBranch
     if (-not $sourceBranch) {
@@ -295,11 +312,11 @@ try {
         } elseif ($ahead -gt 0 -and $behind -gt 0) {
             Write-Host ""
             Write-Host "ATTENTION : '$sourceBranch' local et 'origin/$sourceBranch' ont divergé !" -ForegroundColor Yellow
-            Write-Host ("  [1] Local  ($sourceBranch)        : " + (Get-CommitSummary "refs/heads/$sourceBranch"))
+            Write-Host ("  [1] Local   ($sourceBranch)        : " + (Get-CommitSummary "refs/heads/$sourceBranch"))
             Write-Host ("  [2] Distant (origin/$sourceBranch) : " + (Get-CommitSummary "refs/remotes/origin/$sourceBranch"))
             $pick = ""
             while ($pick -ne "1" -and $pick -ne "2") {
-                $pick = (Read-Host "Quelle version de '$sourceBranch' veux-tu copier ? (1 ou 2)").Trim()
+                $pick = (Read-Host "Quelle version de '$sourceBranch' veux-tu fusionner ? (1 ou 2)").Trim()
             }
             if ($pick -eq "1") {
                 $sourceRef = "refs/heads/$sourceBranch"
@@ -320,117 +337,207 @@ try {
         $sourceLabel = "origin/$sourceBranch (distant)"
     }
 
-    # 7. Protection contre la perte de modifications non commitées
+    # 7. Analyser l'état de la branche CIBLE (local vs origin)
+    $targetInLocal  = $localSet.Contains($targetBranch)
+    $targetInRemote = $remoteSet.Contains($targetBranch)
     $isTargetCurrent = ($targetBranch -ceq $currentBranch)
-    if ($isTargetCurrent -and $trackedDirty.Count -gt 0) {
-        Write-Host ""
-        Write-Host "ERREUR : Tu as des modifications non commitées sur ta branche actuelle '$currentBranch'." -ForegroundColor Red
-        Write-Host "Remplacer '$targetBranch' effacerait définitivement ces modifications." -ForegroundColor Red
-        Write-Host "Fais d'abord un commit (git add / git commit) ou un git stash, puis relance ce script." -ForegroundColor Yellow
-        Pause-Exit 1
+
+    $targetSyncMode = "none" # none | ff | merge
+    $targetLocalHash  = if ($targetInLocal)  { (git rev-parse "refs/heads/$targetBranch" 2>$null) } else { "" }
+    $targetRemoteHash = if ($targetInRemote) { (git rev-parse "refs/remotes/origin/$targetBranch" 2>$null) } else { "" }
+
+    if ($targetInLocal -and $targetInRemote -and ($targetLocalHash -ne $targetRemoteHash)) {
+        $tCountsRaw = git rev-list --left-right --count "refs/heads/$targetBranch...refs/remotes/origin/$targetBranch" 2>$null
+        $tParts = @()
+        if ($tCountsRaw) { $tParts = ($tCountsRaw.Trim() -split '\s+') }
+        $tAhead  = if ($tParts.Count -ge 2) { [int]$tParts[0] } else { 0 }
+        $tBehind = if ($tParts.Count -ge 2) { [int]$tParts[1] } else { 0 }
+
+        if ($tAhead -eq 0 -and $tBehind -gt 0) {
+            $targetSyncMode = "ff"
+        } elseif ($tBehind -gt 0) {
+            $targetSyncMode = "merge"
+        }
     }
 
     # 8. Afficher le récapitulatif et demander confirmation
-    $targetInLocal  = $localSet.Contains($targetBranch)
-    $targetInRemote = $remoteSet.Contains($targetBranch)
-    $targetLocalHash  = if ($targetInLocal)  { (git rev-parse "refs/heads/$targetBranch" 2>$null) } else { "" }
-    $targetRemoteHash = if ($targetInRemote) { (git rev-parse "refs/remotes/origin/$targetBranch" 2>$null) } else { "" }
-    $sourceSummary    = Get-CommitSummary $sourceRef
+    $sourceSummary = Get-CommitSummary $sourceRef
+    $refspec = "refs/heads/${targetBranch}:refs/heads/${targetBranch}"
 
     Write-Host ""
     Write-Host "==============================================================" -ForegroundColor Yellow
-    Write-Host "  RECAPITULATIF DE L'OPERATION" -ForegroundColor Yellow
+    Write-Host "  RECAPITULATIF DE LA FUSION (MERGE PROPRE)" -ForegroundColor Yellow
     Write-Host "==============================================================" -ForegroundColor Yellow
-    Write-Host "  Branche REMPLACEE (cible) : " -NoNewline
-    Write-Host $targetBranch -ForegroundColor Red
+    Write-Host "  Branche CIBLE (mise à jour) : " -NoNewline
+    Write-Host $targetBranch -ForegroundColor Cyan
     if ($targetInLocal -and $targetInRemote -and ($targetLocalHash -ne $targetRemoteHash)) {
-        Write-Host "    État actuel (local)     : $(Get-CommitSummary "refs/heads/$targetBranch")" -ForegroundColor DarkGray
-        Write-Host "    État actuel (origin)    : $(Get-CommitSummary "refs/remotes/origin/$targetBranch")" -ForegroundColor Yellow
+        Write-Host "    État actuel (local)       : $(Get-CommitSummary "refs/heads/$targetBranch")" -ForegroundColor DarkGray
+        Write-Host "    État actuel (origin)      : $(Get-CommitSummary "refs/remotes/origin/$targetBranch")" -ForegroundColor Yellow
     } elseif ($targetInLocal) {
-        Write-Host "    État actuel             : $(Get-CommitSummary "refs/heads/$targetBranch")" -ForegroundColor DarkGray
+        Write-Host "    État actuel               : $(Get-CommitSummary "refs/heads/$targetBranch")" -ForegroundColor DarkGray
     } else {
-        Write-Host "    État actuel (origin)    : $(Get-CommitSummary "refs/remotes/origin/$targetBranch")" -ForegroundColor DarkGray
+        Write-Host "    État actuel (origin)      : $(Get-CommitSummary "refs/remotes/origin/$targetBranch")" -ForegroundColor DarkGray
     }
     Write-Host ""
-    Write-Host "  Remplacée PAR (source)    : " -NoNewline
+    Write-Host "  Branche SOURCE (à fusionner): " -NoNewline
     Write-Host $sourceLabel -ForegroundColor Green
-    Write-Host "    Nouvel état             : $sourceSummary" -ForegroundColor DarkGray
+    Write-Host "    Dernier commit            : $sourceSummary" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "  Commandes qui vont être exécutées :" -ForegroundColor White
-    if ($isTargetCurrent) {
-        Write-Host "    1. git reset --hard $sourceRef" -ForegroundColor Cyan
-    } else {
-        Write-Host "    1. git branch -f $targetBranch $sourceRef" -ForegroundColor Cyan
+    $stepNum = 1
+    if (-not $targetInLocal) {
+        Write-Host "    $stepNum. git checkout -b $targetBranch refs/remotes/origin/$targetBranch" -ForegroundColor Cyan
+        $stepNum++
+    } elseif (-not $isTargetCurrent) {
+        Write-Host "    $stepNum. git checkout $targetBranch" -ForegroundColor Cyan
+        $stepNum++
     }
+    if ($targetSyncMode -eq "ff") {
+        Write-Host "    $stepNum. git merge --ff-only refs/remotes/origin/$targetBranch  (mise à jour depuis origin)" -ForegroundColor Cyan
+        $stepNum++
+    } elseif ($targetSyncMode -eq "merge") {
+        Write-Host "    $stepNum. git merge refs/remotes/origin/$targetBranch --no-edit  (synchronisation avec origin)" -ForegroundColor Cyan
+        $stepNum++
+    }
+    Write-Host "    $stepNum. git merge $sourceRef --no-edit" -ForegroundColor Cyan
+    $stepNum++
     if ($hasOrigin) {
-        Write-Host "    2. git push -u --force-with-lease origin refs/heads/${targetBranch}:refs/heads/${targetBranch}" -ForegroundColor Cyan
+        Write-Host "    $stepNum. git push -u origin $refspec" -ForegroundColor Cyan
     }
     Write-Host "==============================================================" -ForegroundColor Yellow
 
-    if ($allDirty.Count -gt 0 -and -not $isTargetCurrent) {
-        Write-Host "RAPPEL : tes modifications non commitées ne seront PAS incluses dans cette copie." -ForegroundColor Yellow
-    }
-
-    $confirm = Read-Host "Confirmer le remplacement de '$targetBranch' par '$sourceBranch' ? (o/N)"
+    $confirm = Read-Host "Confirmer la fusion propre de '$sourceBranch' dans '$targetBranch' ? (o/N)"
     if ($confirm -notmatch '^(o|oui|y|yes)$') {
         Write-Host "Opération annulée. Aucune modification n'a été effectuée." -ForegroundColor Yellow
         Pause-Exit 0
     }
 
-    # 9. Exécution des commandes Git
+    # 9. Exécution des commandes Git (merge propre, sans force push)
     Write-Host ""
-    if ($isTargetCurrent) {
-        Write-Host ">> git reset --hard $sourceRef" -ForegroundColor Cyan
-        git reset --hard $sourceRef
+    if (-not $targetInLocal) {
+        Write-Host ">> git checkout -b $targetBranch refs/remotes/origin/$targetBranch" -ForegroundColor Cyan
+        git checkout -b $targetBranch "refs/remotes/origin/$targetBranch"
         if ($LASTEXITCODE -ne 0) {
-            Write-Host "ERREUR lors du git reset --hard." -ForegroundColor Red
+            Write-Host "ERREUR lors de la création/bascule sur '$targetBranch'." -ForegroundColor Red
             Pause-Exit 1
         }
-    } else {
-        Write-Host ">> git branch -f $targetBranch $sourceRef" -ForegroundColor Cyan
-        git branch -f $targetBranch $sourceRef
+    } elseif (-not $isTargetCurrent) {
+        Write-Host ">> git checkout $targetBranch" -ForegroundColor Cyan
+        git checkout $targetBranch
         if ($LASTEXITCODE -ne 0) {
-            Write-Host "ERREUR lors de la mise à jour locale de la branche '$targetBranch'." -ForegroundColor Red
+            Write-Host "ERREUR lors de la bascule sur '$targetBranch'." -ForegroundColor Red
+            Pause-Exit 1
+        }
+    }
+
+    if ($targetSyncMode -eq "ff") {
+        Write-Host ""
+        Write-Host ">> git merge --ff-only refs/remotes/origin/$targetBranch" -ForegroundColor Cyan
+        git merge --ff-only "refs/remotes/origin/$targetBranch"
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "ERREUR lors de la mise à jour de '$targetBranch' depuis origin." -ForegroundColor Red
+            Return-ToOrigBranch $currentBranch $targetBranch
+            Pause-Exit 1
+        }
+    } elseif ($targetSyncMode -eq "merge") {
+        Write-Host ""
+        Write-Host ">> git merge refs/remotes/origin/$targetBranch --no-edit" -ForegroundColor Cyan
+        git merge "refs/remotes/origin/$targetBranch" --no-edit
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ""
+            Write-Host "CONFLIT détecté entre ton '$targetBranch' local et 'origin/$targetBranch' !" -ForegroundColor Red
+            Write-Host "Annulation du merge par sécurité (git merge --abort)..." -ForegroundColor Yellow
+            git merge --abort 2>$null
+            Return-ToOrigBranch $currentBranch $targetBranch
+            Write-Host "Résous d'abord la divergence entre '$targetBranch' et 'origin/$targetBranch', puis relance le script." -ForegroundColor Yellow
+            Pause-Exit 1
+        }
+    }
+
+    Write-Host ""
+    Write-Host ">> git merge $sourceRef --no-edit" -ForegroundColor Cyan
+    git merge $sourceRef --no-edit
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ""
+        Write-Host "==============================================================" -ForegroundColor Red
+        Write-Host "  CONFLIT DE MERGE DETECTE !" -ForegroundColor Red
+        Write-Host "==============================================================" -ForegroundColor Red
+        Write-Host "Fichiers en conflit :" -ForegroundColor Yellow
+        git -c core.quotepath=false diff --name-only --diff-filter=U
+        Write-Host ""
+        Write-Host "Que veux-tu faire ?" -ForegroundColor White
+        Write-Host "  [1] Annuler le merge proprement (git merge --abort) et ne rien modifier" -ForegroundColor Cyan
+        Write-Host "  [2] Résoudre automatiquement les conflits en gardant la version de '$sourceBranch' (git merge -X theirs)" -ForegroundColor Yellow
+        Write-Host "  [3] Laisser les conflits ouverts pour les résoudre à la main (dans VS Code, etc.)" -ForegroundColor DarkGray
+
+        $conflictChoice = ""
+        while ($conflictChoice -ne "1" -and $conflictChoice -ne "2" -and $conflictChoice -ne "3") {
+            $conflictChoice = (Read-Host "Ton choix (1, 2 ou 3) [défaut: 1]").Trim()
+            if ($conflictChoice -eq "") { $conflictChoice = "1" }
+        }
+
+        if ($conflictChoice -eq "1") {
+            Write-Host ">> git merge --abort" -ForegroundColor Cyan
+            git merge --abort
+            Return-ToOrigBranch $currentBranch $targetBranch
+            Write-Host "Merge annulé proprement. Aucune modification appliquée." -ForegroundColor Yellow
+            Pause-Exit 0
+        } elseif ($conflictChoice -eq "2") {
+            Write-Host ">> git merge --abort" -ForegroundColor Cyan
+            git merge --abort
+            Write-Host ">> git merge -X theirs $sourceRef --no-edit" -ForegroundColor Cyan
+            git merge -X theirs $sourceRef --no-edit
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host ""
+                Write-Host "ERREUR : Même avec '-X theirs', certains conflits (ex. fichier supprimé vs modifié) nécessitent une résolution manuelle." -ForegroundColor Red
+                Write-Host "Annulation propre (git merge --abort)..." -ForegroundColor Yellow
+                git merge --abort 2>$null
+                Return-ToOrigBranch $currentBranch $targetBranch
+                Pause-Exit 1
+            }
+        } else {
+            Write-Host ""
+            Write-Host "Tu es actuellement sur la branche '$targetBranch' avec les conflits prêts à être résolus." -ForegroundColor Yellow
+            Write-Host "Une fois les fichiers corrigés, exécute :" -ForegroundColor White
+            Write-Host "  git add ." -ForegroundColor Cyan
+            Write-Host "  git commit" -ForegroundColor Cyan
+            if ($hasOrigin) {
+                Write-Host "  git push origin $targetBranch" -ForegroundColor Cyan
+            }
             Pause-Exit 1
         }
     }
 
     if ($hasOrigin) {
         Write-Host ""
-        $refspec = "refs/heads/${targetBranch}:refs/heads/${targetBranch}"
-        Write-Host ">> git push -u --force-with-lease origin $refspec" -ForegroundColor Cyan
-        git push -u --force-with-lease origin $refspec
+        Write-Host ">> git push -u origin $refspec" -ForegroundColor Cyan
+        git push -u origin $refspec
         if ($LASTEXITCODE -ne 0) {
             Write-Host ""
-            Write-Host "Le push sécurisé (--force-with-lease) a été refusé par GitHub." -ForegroundColor Yellow
-            $forceConfirm = Read-Host "Veux-tu forcer le push sur GitHub avec --force ? (o/N)"
-            if ($forceConfirm -match '^(o|oui|y|yes)$') {
-                Write-Host ">> git push -u --force origin $refspec" -ForegroundColor Cyan
-                git push -u --force origin $refspec
-                if ($LASTEXITCODE -ne 0) {
-                    Write-Host "ERREUR lors du git push --force." -ForegroundColor Red
-                    Pause-Exit 1
-                }
-            } else {
-                Write-Host "Push annulé. Attention : la branche locale '$targetBranch' a été mise à jour mais pas GitHub." -ForegroundColor Yellow
-                Pause-Exit 1
-            }
+            Write-Host "ERREUR lors du push sur GitHub (origin)." -ForegroundColor Red
+            Write-Host "Quelqu'un a peut-être poussé sur '$targetBranch' entre-temps. Relance ce script pour re-synchroniser proprement." -ForegroundColor Yellow
+            Pause-Exit 1
         }
     }
 
     Write-Host ""
     Write-Host "==============================================================" -ForegroundColor Green
-    Write-Host "  SUCCES : '$targetBranch' est maintenant identique à '$sourceBranch' !" -ForegroundColor Green
-    Write-Host "  Nouveau commit : $(Get-CommitSummary "refs/heads/$targetBranch")" -ForegroundColor Green
+    Write-Host "  SUCCES : '$sourceBranch' a été fusionnée proprement dans '$targetBranch' !" -ForegroundColor Green
+    Write-Host "  Dernier commit sur '$targetBranch' : $(Get-CommitSummary "refs/heads/$targetBranch")" -ForegroundColor Green
     Write-Host "==============================================================" -ForegroundColor Green
 
-    if (-not $isTargetCurrent) {
+    if (-not $isTargetCurrent -and $currentBranch) {
         Write-Host ""
-        Write-Host "Tu es toujours sur ta branche actuelle : $currentBranch" -ForegroundColor Cyan
-        $switchBranch = Read-Host "Veux-tu basculer sur '$targetBranch' maintenant ? (o/N)"
-        if ($switchBranch -match '^(o|oui|y|yes)$') {
-            Write-Host ">> git checkout $targetBranch" -ForegroundColor Cyan
-            git checkout $targetBranch
+        if ($targetBranch -ceq "main") {
+            Write-Host "Retour automatique sur ta branche de travail '$currentBranch' (pour éviter de coder sur 'main')..." -ForegroundColor Cyan
+            git checkout $currentBranch
+        } else {
+            Write-Host "Tu es actuellement sur la branche : $targetBranch" -ForegroundColor Cyan
+            $goBack = Read-Host "Veux-tu retourner sur ta branche précédente '$currentBranch' ? (o/N)"
+            if ($goBack -match '^(o|oui|y|yes)$') {
+                Write-Host ">> git checkout $currentBranch" -ForegroundColor Cyan
+                git checkout $currentBranch
+            }
         }
     }
 
