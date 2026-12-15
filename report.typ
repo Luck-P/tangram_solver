@@ -349,9 +349,9 @@ Dès lors, $T_(L 2)$ ne peut être placé avant $T_(L 1)$ et lors du placement d
   Immédiatement, casser les symétries permet une division de facteur 4 de l'espace de recherche redondant.
 ]
 
-=== Élagage Topologique 
+=== Élagage Topologique <sec:elto>
 #h(1em) Lors du placement d'une pièce, l'espace de recherche peut se fragmenter en plusieurs îlots d'aire $k$ (en reprenant le triangle élémentaire de 0.25 _ua_: $k = n_"triangles"$).
-L'*invariant d'aire* (@sec:aire) permet alors de dégager 3 nouveaux critères d'élagage:
+L'*invariant d'aire* (cf #qbg[@sec:aire]) permet alors de dégager 3 nouveaux critères d'élagage:
 
 + *Divisibilité (modulo 4):* Chaque pièce du Tangram occupe une aire égale à un multiple entier de 1 _ua_, soit 4 _triangles élémentaires_. Dès lors, tout îlot restant avec $k mod 4 != 0$ est impossible à combler.
 
@@ -369,7 +369,7 @@ L'*invariant d'aire* (@sec:aire) permet alors de dégager 3 nouveaux critères d
 #h(1em) Une fois le modèle théorique défini, ce dernier doit être traduit en une architecture logicielle python. 
 Cette section décrit la définition de cette dernière, en détaillant étape par étape les différentes structures de données permettant la transition entre géométrie vectorielle et logique binaire, suivies du déroulement théorique de l'algorithme PSC.
 
-== Architecture du Pipeline 
+== Architecture du Pipeline <sec:archpipe>
 #gl 
 
 #h(1em) Analyse géométrique et exploration combinatoire sont découplés à travers *4 modules sequentiels*:
@@ -377,14 +377,41 @@ Cette section décrit la définition de cette dernière, en détaillant étape p
 + *Ingestion & Normalisation:*
   Premièrement, le contour vectoriel #qbg[.svg] soumi est lu, centré et normalisé pour ramener la surface à 16 _ua_.
 
-+ *Filtrage & Discrétisation:*
++ *Filtrage & Discrétisation:* 
+  Ledit contour est projeté sur le pavage discret, testé à 0° & 45° pour accepter les figures intégralement inclinées. 
+  Tout polygone ne comptant pas $64$ tuiles est immédiatement rejeté. Dans le cas contraire les tables spatiales sont construites, assignant un bit par triangle élémentaire.
 
 + *Génération des Domaines:*
+  Vient ensuite le pré-calcul des domaines. Les 17 gabarits canoniques sont balayés sur la grille, les options valides sont enregistrées (cf #qbg[@sec:dom]).
 
 + *Résolution PSC & Output:* 
+  Le programme exécute le backtracking jusqu'à trouver l'éventuelle solution finale. Les 7 placements retenus subissent une *projection inverse* vers l'output vectoriel.
 
 == Structure de Données & Variables d'État
 #gl
+#h(1em) Lors de la discrètisation en un entier 64-bit (cf #qbg[@sec:archpipe]), toute la connaissance spatiale en 2D de la figure est perdue.
+C'est pourquoi cette dernière est avant cela encodée à travers *3 structures de données*.
+
+#h(1em) La table bijective #qbg[`cell_to_bit`] associe chaque triangle élémentaire aux coordonées $(x,y,"quadrant")$ à son indice de bit $0..63$.
+Parmi les tuiles de la figure, le tableau #qbg[`adj[64]`]recense les relations d'adjacence entre ces dernières, permettant l'exploration _`flood-fill`_ lors de l'*élagage topologique* (cf #qbg[@sec:elto]).
+Enfin, une table de métadonnées associe chaque identifiant de tuile `(pièce, p_id)` à sa représentation polygonale exacte $(x,y,theta,"Flip")$. 
+
+#h(1em) Ce découplage permet ainsi d'encoder chaque noeud de l'_arbre de recherche_ en seulement *4 variables légères*: 
+
+#table(
+    columns: 3,
+    stroke: 0.1pt,
+    inset: 5pt,
+    [*Variable d'état*], [*Type*], [*Rôle dans la recherche*],
+    [#qbg[board_mask]], [Entier $64$ bits], [Union des pièces déjà posées, chaque bit indiquant le recouvrement d'un triangle unitaire.],
+    [#qbg[remaining]], [Liste _(7 à 0 él.)_], [Pièces non encore assignées parmi $X$. Cette variable est intrinséquement encodée dans ```py domains.keys()```.],
+    [#qbg[domains]], [Dict. de Listes], [Les _bitmasks_ propres à chaque pièce restant sans collision avec `board_mask`.],
+    [#qbg[stack]], [Liste de tuples], [Historique des couples `(piece, p_id)` menant à la solution.]
+)
+
+#wallquote[
+  Dès lors, la transition d'un noeud parent vers un enfant ne nécessite que de simples operations `OR` binaire et filtrages d'entiers.
+]
 
 == Résolution PSC 
 #gl 
