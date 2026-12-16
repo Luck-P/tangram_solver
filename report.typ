@@ -331,19 +331,18 @@ Au cours du processus, si une pièce non placée voit son domaine totalement vid
   #h(1em) _De manière générale, l'heuristique MRV consiste à choisir en priorité la variable au domaine le plus réduit._
 ]
 
-#h(1em) Ainsi, parmi les triangles élémentaires non couverts de $T$, l'algorithme sélectionne celui couvert par le *plus petit nombre* de placements candidats encore en lice. 
+#h(1em) Ainsi, parmi les triangles élémentaires non couverts de $T$, l'algorithme sélectionne *$c^*$* couvert par le *plus petit nombre* de placements candidats encore en lice. 
 Immédiatement, si aucun placement valide n'est capable de couvrir ladite cellule, un cul-de-sac est détecté et le programme effectue un backtracking.
 Si des options existent, seules ces dernières sont explorées à ce nœud, l'algorithme explorant les pièces séquentiellement de l'aire la *plus grande à la plus petite*, dans l'optique de combler au plus vite l'espace résiduel.
 
 #wallquote[
-  En ciblant systématiquement l'emplacement le plus contraint, le facteur de branchement est réduit à seulement quelques options par nœud tandis que les impasses sont détectées à une profondeur minimale.
+  En ciblant systématiquement l'emplacement le plus contraint $c^*$, le facteur de branchement est réduit à seulement quelques options par nœud tandis que les impasses sont détectées à une profondeur minimale.
 ]
 
 === Traitement des Symétries 
 
-#h(1em) Les grands et petits triangles étant géométriquement identiques, un algorithme peu rigoureux explorerait symétriquement les permutations ($T_(L 1), T_(L 2)$) & ($T_(L 2), T_(L 1) $) (respectivement pour $T_(S x)$). 
-Pour répondre à cette problématique, chaque placement précalculé reçoit un identifiant pendant qu'un ordre canonique strict est imposé.
-Dès lors, $T_(L 2)$ ne peut être placé avant $T_(L 1)$ et lors du placement de $T_(L 2)$, $"id"(T_(L 1)) < "id"(T_(L 2))$. _Respectivement pour $T_(S 1)$ & $T_(S 2)$_.
+#h(1em) Les grands et petits triangles étant indiscernables, un algorithme naïf explorerait symétriquement les permutations ($T_(L 1), T_(L 2)$) & ($T_(L 2), T_(L 1)$) (idem pour $T_(S x)$).
+L'exploration étant guidée de façon déterministe par $c^*$, imposer un *ordre chronologique de placement* ($T_(L 2)$ interdit tant que $T_(L 1)$ n'est pas posé, idem pour $T_(S 2)$ et $T_(S 1)$) suffit à briser cette symétrie sans nuire à la complétude — contrairement à une contrainte sur les indices ($"id"(T_(L 1)) < "id"(T_(L 2))$), incompatible avec le choix spatial de $c^*$.
 
 #wallquote[
   Immédiatement, casser les symétries permet une division de facteur 4 de l'espace de recherche redondant.
@@ -413,12 +412,242 @@ Enfin, une table de métadonnées associe chaque identifiant de tuile `(pièce, 
   Dès lors, la transition d'un noeud parent vers un enfant ne nécessite que de simples operations `OR` binaire et filtrages d'entiers.
 ]
 
-== Résolution PSC 
-#gl 
+#pagebreak(weak: true)
+== Résolution PSC
+#gl
 
+#h(1em) Comme mentionné précédemment, l'algorithme opère par une exploration *Depth First Search* (_DFS_) avec *Backtracking*.
+À chaque nœud de l'arbre, l'appel récursif `Resoudre_Tangram(board_mask, remaining, domains, stack)` enchaîne séquentiellement l'_Heuristique MRV_, le _Cassage des Symétries_, l'_Élagage Topologique_ et le _Forward Checking_ (#qbg[@fig:psc-flow]).
 
+#{
+  let c-ink = luma(45)
+  let c-muted = luma(110)
+  let c-border = luma(150)
+  let c-bg = luma(248)
+  let c-ok-bg = rgb("#edf7ef")
+  let c-ok-fg = rgb("#246338")
+  let c-err-bg = rgb("#fdf0f0")
+  let c-err-fg = rgb("#992b2b")
+  let c-skip-bg = luma(240)
+  let c-skip-fg = luma(75)
+  let cols = (61%, 15%, 24%)
 
+  let badge(n) = box(
+    width: 13pt,
+    height: 13pt,
+    radius: 7pt,
+    fill: c-ink,
+    baseline: 20%,
+    align(center + horizon, text(size: 7.5pt, weight: "bold", fill: white)[#n]),
+  )
 
+  let step-box(num, title, desc, fill: white, stroke: 0.65pt + c-border) = block(
+    width: 100%,
+    fill: fill,
+    stroke: stroke,
+    radius: 3pt,
+    inset: (x: 7pt, y: 5.5pt),
+    spacing: 0pt,
+    breakable: false,
+  )[
+    #grid(
+      columns: (auto, 1fr),
+      column-gutter: 6pt,
+      align: (left + horizon, left + horizon),
+      badge(num),
+      [
+        #text(size: 8.5pt, weight: "bold", fill: c-ink)[#title]
+        #if desc != none {
+          linebreak()
+          text(size: 7.6pt, fill: luma(65))[#desc]
+        }
+      ],
+    )
+  ]
+
+  let outcome-pill(body, bg: c-skip-bg, fg: c-skip-fg) = block(
+    width: 100%,
+    fill: bg,
+    stroke: 0.6pt + fg.lighten(35%),
+    radius: 3pt,
+    inset: (x: 5pt, y: 4.5pt),
+    spacing: 0pt,
+    breakable: false,
+    align(center + horizon, text(size: 7.6pt, weight: "semibold", fill: fg)[#body]),
+  )
+
+  let varrow(lbl: none, h: 16pt) = box(width: 100%, height: h)[
+    #place(top + center, line(start: (0pt, 0pt), end: (0pt, h - 4.5pt), stroke: 0.75pt + c-muted))
+    #place(top + center, dy: h - 4.5pt, polygon(fill: c-muted, (-2.6pt, 0pt), (2.6pt, 0pt), (0pt, 4.5pt)))
+    #if lbl != none {
+      place(horizon + center, dx: 24pt, dy: -1pt, text(size: 7pt, style: "italic", fill: c-muted)[#lbl])
+    }
+  ]
+
+  let harrow(lbl, col: c-muted) = box(width: 100%, height: 18pt)[
+    #place(top + center, dy: -1pt, text(size: 7pt, style: "italic", fill: col)[#lbl])
+    #place(horizon + left, dy: 2pt, line(length: 100% - 4pt, stroke: 0.75pt + col))
+    #place(horizon + right, dy: 2pt, polygon(fill: col, (0pt, -2.5pt), (4.5pt, 0pt), (0pt, 2.5pt)))
+  ]
+
+  let flow-row(left-cell, arrow-cell, right-cell, padded: true) = pad(x: if padded { 7pt } else { 0pt })[
+    #grid(
+      columns: cols,
+      align: (center + horizon, center + horizon, center + horizon),
+      left-cell, arrow-cell, right-cell,
+    )
+  ]
+
+  let arrow-row(lbl: none, h: 16pt, padded: true) = pad(x: if padded { 7pt } else { 0pt })[
+    #grid(
+      columns: cols,
+      align: center,
+      varrow(lbl: lbl, h: h), [], [],
+    )
+  ]
+
+  [
+    #v(0.3em)
+    #figure(
+      kind: image,
+      block(width: 100%, breakable: false, inset: (y: 2pt))[
+        #set block(spacing: 0pt)
+        #stack(
+          dir: ttb,
+          spacing: 0pt,
+          // Entry state pill
+          flow-row(
+            block(
+              width: 100%,
+              fill: c-ink,
+              radius: 3pt,
+              inset: (x: 8pt, y: 5pt),
+              spacing: 0pt,
+              align(center, text(size: 7.8pt, fill: white)[
+                *État d'entrée* : #raw("board_mask"), #raw("remaining"), #raw("domains"), #raw("stack")
+              ]),
+            ),
+            [],
+            [],
+          ),
+          arrow-row(),
+
+          // Step 1
+          flow-row(
+            step-box(1, [Condition d'arrêt], [`board_mask == (1 << 64) - 1` ?]),
+            harrow([Oui], col: c-ok-fg),
+            outcome-pill([*Succès* : Retour `stack`], bg: c-ok-bg, fg: c-ok-fg),
+          ),
+          arrow-row(lbl: [Non]),
+
+          // Step 2
+          flow-row(
+            step-box(2, [Sélection MRV], [Cellule libre $c^*$ couverte par le moins de candidats actifs]),
+            harrow([0 cand.], col: c-err-fg),
+            outcome-pill([*Échec* : Backtrack], bg: c-err-bg, fg: c-err-fg),
+          ),
+          arrow-row(),
+
+          // Step 3
+          flow-row(
+            step-box(3, [Tri _Largest-First_], [Candidats `(piece, p_id, mask)` couvrant $c^*$ par aire décroissante]),
+            [],
+            [],
+          ),
+          arrow-row(h: 18pt),
+
+          // Candidate Loop Container
+          block(
+            width: 100%,
+            fill: c-bg,
+            stroke: (paint: c-border, thickness: 0.75pt, dash: "dashed"),
+            radius: 4pt,
+            inset: (x: 7pt, top: 7pt, bottom: 8pt),
+            spacing: 0pt,
+          )[
+            #stack(
+              dir: ttb,
+              spacing: 0pt,
+              align(left)[
+                #box(
+                  fill: luma(228),
+                  radius: 2pt,
+                  inset: (x: 6pt, y: 2.5pt),
+                  text(size: 7.5pt, weight: "bold", fill: c-ink)[
+                    Boucle : pour chaque candidat `(piece, p_id, mask)`
+                  ],
+                )
+              ],
+              v(6pt),
+
+              // Step 4
+              flow-row(
+                padded: false,
+                step-box(4, [Filtre de Symétrie & Mise à jour], [$T_(L 1)$ avant $T_(L 2)$, $T_(S 1)$ avant $T_(S 2)$ #h(3pt)·#h(3pt) `new_board = board_mask | mask`]),
+                harrow([Violé], col: c-skip-fg),
+                outcome-pill([↺ Candidat suivant]),
+              ),
+              arrow-row(padded: false),
+
+              // Step 5
+              flow-row(
+                padded: false,
+                step-box(5, [Élagage Topologique], [_Flood-Fill_ sur `~new_board` : test $k mod 4$ et parité $k mod 8$]),
+                harrow([Îlot inv.], col: c-skip-fg),
+                outcome-pill([↺ Candidat suivant]),
+              ),
+              arrow-row(padded: false),
+
+              // Step 6
+              flow-row(
+                padded: false,
+                step-box(6, [Forward Checking], [Filtrage des collisions (`m & mask == 0`) sur `next_domains`]),
+                harrow([Dom. vide], col: c-skip-fg),
+                outcome-pill([↺ Candidat suivant]),
+              ),
+              arrow-row(padded: false),
+
+              // Recursive descent
+              flow-row(
+                padded: false,
+                step-box(
+                  [↪],
+                  [Descente Récursive],
+                  text(size: 7.1pt)[`Resoudre_Tangram(new_board, next_remaining, next_domains, stack')`],
+                  fill: luma(240),
+                  stroke: 0.9pt + c-ink,
+                ),
+                stack(
+                  dir: ttb,
+                  spacing: 3pt,
+                  harrow([Succès], col: c-ok-fg),
+                  harrow([Échec], col: c-skip-fg),
+                ),
+                stack(
+                  dir: ttb,
+                  spacing: 3pt,
+                  outcome-pill([*Retour* `res`], bg: c-ok-bg, fg: c-ok-fg),
+                  outcome-pill([↺ Candidat suivant]),
+                ),
+              ),
+            )
+          ],
+
+          arrow-row(lbl: [Épuisé], h: 18pt),
+
+          // Post-loop Backtrack
+          flow-row(
+            outcome-pill([*Tous les candidats échouent* : Retour Échec (Backtrack)], bg: c-err-bg, fg: c-err-fg),
+            [],
+            [],
+          ),
+        )
+      ],
+      caption: [Organigramme d'exécution d'un nœud de l'exploration DFS avec filtres d'élagage successifs.],
+    ) <fig:psc-flow>
+
+  ]
+}
 = Cas d'Utilisation 
 #mgl 
 
